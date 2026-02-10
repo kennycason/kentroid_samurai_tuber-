@@ -315,10 +315,80 @@ class SamuraiPNGTuber:
         
         print(f"Total backgrounds loaded: {len(self.bg_images)}")
         
+    def get_audio_input_devices(self):
+        """Get list of available audio input devices"""
+        if not self.audio:
+            return []
+        
+        input_devices = []
+        device_count = self.audio.get_device_count()
+        
+        for i in range(device_count):
+            try:
+                device_info = self.audio.get_device_info_by_index(i)
+                if device_info['maxInputChannels'] > 0:
+                    input_devices.append({
+                        'index': i,
+                        'name': device_info['name'],
+                        'channels': device_info['maxInputChannels']
+                    })
+            except Exception as e:
+                pass
+        
+        return input_devices
+    
+    def cycle_audio_device(self, direction=1):
+        """Cycle to next (+1) or previous (-1) audio input device"""
+        input_devices = self.get_audio_input_devices()
+        
+        if not input_devices:
+            print("No audio input devices available")
+            return
+        
+        # Find current device in list
+        current_index = -1
+        for i, device in enumerate(input_devices):
+            if device['index'] == self.audio_device_index:
+                current_index = i
+                break
+        
+        # If current device not found, start at -1 so we cycle to 0
+        if current_index == -1:
+            current_index = -1 if direction > 0 else len(input_devices)
+        
+        # Cycle to next/previous device (wrap around)
+        new_index = (current_index + direction) % len(input_devices)
+        new_device = input_devices[new_index]
+        
+        # Update to new device
+        self.audio_device_index = new_device['index']
+        
+        # Reinitialize audio with new device
+        self.reinit_audio()
+        
+        # Save config
+        self.save_config()
+        
+        print(f"🎤 Switched to mic: {new_device['name']} (index {new_device['index']})")
+    
+    def reinit_audio(self):
+        """Reinitialize audio with current device selection"""
+        # Close existing stream
+        if self.audio_stream:
+            try:
+                self.audio_stream.stop_stream()
+                self.audio_stream.close()
+            except:
+                pass
+        
+        # Reinitialize with new device
+        self.init_audio()
+    
     def init_audio(self):
         """Initialize PyAudio for microphone input"""
         try:
-            self.audio = pyaudio.PyAudio()
+            if not hasattr(self, 'audio') or self.audio is None:
+                self.audio = pyaudio.PyAudio()
             
             # If device index specified, get device info
             if self.audio_device_index is not None:
@@ -1046,6 +1116,15 @@ class SamuraiPNGTuber:
             particles = len(self.chaos_effect.particles)
             bg_str += f" 🌀✨💫 ({particles} particles)"
         
+        # Get current microphone device name
+        mic_name = "Default"
+        if self.audio and self.audio_device_index is not None:
+            try:
+                device_info = self.audio.get_device_info_by_index(self.audio_device_index)
+                mic_name = f"{device_info['name'][:30]}... (#{self.audio_device_index})" if len(device_info['name']) > 30 else f"{device_info['name']} (#{self.audio_device_index})"
+            except:
+                mic_name = f"Device #{self.audio_device_index}"
+        
         texts = [
             f"Zoom: {zoom_name} (Z+1 to Z+0, 0=zoom 10)",
             f"Viewport: {viewport} (D+1/D+2/D+3)",
@@ -1054,6 +1133,7 @@ class SamuraiPNGTuber:
             f"Effect: {effect_str} (E+1/E+2/E+3 to toggle)",
             f"Glow: {'🔵 TALKING' if self.glow_intensity > 0.02 else '🔵 IDLE'} ({total_glow:.2f})",
             f"Audio: Vol={self.last_volume:.0f}, Threshold={self.audio_threshold}",
+            f"Mic: {mic_name} (+/- to cycle)",
             f"Bob: {self.rock_intensity:.2f} ({pattern_name})",
             "Press T to toggle UI | ESC to quit"
         ]
@@ -1098,6 +1178,14 @@ class SamuraiPNGTuber:
                 elif event.key == pygame.K_t:
                     self.show_ui = not self.show_ui
                     print(f"UI text: {'ON' if self.show_ui else 'OFF'}")
+                
+                # + to cycle to next mic input
+                elif event.key == pygame.K_EQUALS or event.key == pygame.K_PLUS:
+                    self.cycle_audio_device(1)
+                
+                # - to cycle to previous mic input
+                elif event.key == pygame.K_MINUS:
+                    self.cycle_audio_device(-1)
                 
                 # Arrow keys to adjust viewport position (5px at a time)
                 elif event.key == pygame.K_UP:
@@ -1216,6 +1304,7 @@ class SamuraiPNGTuber:
         print("  E+3: Toggle PSYCHEDELIC effect (8 auto-cycling neon patterns)")
         print("  Arrow Keys: Fine-tune position (±5px)")
         print("  R: Reset position to center")
+        print("  +/-: Cycle through microphone inputs")
         print("  T: Toggle UI text overlay")
         print("  ESC: Quit")
         print("\nSpeak into your microphone to activate the visor glow and talking animation!")

@@ -52,7 +52,7 @@ pip install -r requirements.txt
 
 ## Usage
 
-### Basic Usage
+### Running from Command Line
 
 Run the application:
 
@@ -60,15 +60,27 @@ Run the application:
 python pngtuber.py
 ```
 
+### Running as a Mac App
+
+If you've built the standalone Mac app (see **Building as a Mac App** below):
+
+```bash
+open "dist/Samurai Samus Avatar.app"
+```
+
+Or just double-click the app in Finder!
+
 ### Audio Device Selection
 
-List available audio input devices:
+**List available audio input devices:**
 
 ```bash
 python pngtuber.py --list-devices
 ```
 
-Use a specific audio device:
+This will show all available microphones with their device index numbers.
+
+**Use a specific audio device at startup:**
 
 ```bash
 python pngtuber.py --device <index>
@@ -78,6 +90,10 @@ Example:
 ```bash
 python pngtuber.py --device 3
 ```
+
+**Switch microphone while running:**
+
+You can cycle through available microphones in real-time using the **+** and **-** keys! Your selection is automatically saved and will be remembered next time you launch the app.
 
 ### Controls
 
@@ -111,6 +127,11 @@ python pngtuber.py --device 3
   - Left/Right: Move horizontally
 - **R**: Reset position to center (X=0, Y=0)
 - Use this to perfectly frame your character for OBS scenes!
+
+**Audio:**
+- **+**: Cycle to next microphone input (round-robin)
+- **-**: Cycle to previous microphone input
+- Selection is saved and restored on next launch
 
 **Other:**
 - **T**: Toggle UI text overlay
@@ -166,15 +187,37 @@ You can modify these settings in `pngtuber.py`:
 
 You can package the PNG-Tuber as a standalone macOS `.app` bundle:
 
+**Quick Build (Recommended):**
+
 ```bash
-# Install py2app (already in requirements.txt)
-pip install py2app
+./build_app.sh
+```
+
+This will:
+1. Clean previous builds
+2. Generate the app icon from `KentroidSamuraiWhiteBGSquare.PNG`
+3. Build the app with py2app
+4. Create `dist/Samurai Samus Avatar.app`
+
+**Manual Build:**
+
+```bash
+# Install dependencies (if not already installed)
+pip install -r requirements.txt
 
 # Build the app
 python setup.py py2app
 
-# The app will be in the dist/ folder
-open dist/pngtuber.app
+# Run the app
+open "dist/Samurai Samus Avatar.app"
+```
+
+**First Time Setup:**
+
+Make sure you have the build dependencies:
+
+```bash
+pip install -r requirements.txt
 ```
 
 See **[BUILD_APP.md](BUILD_APP.md)** for detailed instructions, troubleshooting, and advanced options.
@@ -192,3 +235,4 @@ To use this as an overlay in OBS Studio:
 **Performance issues:**
 - Lower the FPS in the code (change `clock.tick(60)` to a lower value)
 - Reduce the glow effect complexity
+fsdfsdfsdfdfsdf
