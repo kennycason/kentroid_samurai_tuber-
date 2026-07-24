@@ -109,6 +109,7 @@ You can cycle through available microphones in real-time using the **+** and **-
 - **D + 3**: Full HD viewport (1920x1080, OBS-optimized)
 
 **Backgrounds:**
+- **B + 0**: Zebes background
 - **B + 1**: Black background
 - **B + 2**: Rainbow background
 - **B + 3-8**: Metroid-themed backgrounds (Ship, Crateria, Brinstar, Hellway, Tourian)
@@ -123,9 +124,11 @@ You can cycle through available microphones in real-time using the **+** and **-
 
 **Position Fine-Tuning:**
 - **Arrow Keys**: Adjust Samus + visor orb position (±5px per press)
+- **B + Arrow Keys**: Adjust image background position (±5px per press)
   - Up/Down: Move vertically
   - Left/Right: Move horizontally
 - **R**: Reset position to center (X=0, Y=0)
+- **B + R**: Reset image background position to center (X=0, Y=0)
 - Use this to perfectly frame your character for OBS scenes!
 
 **Audio:**
@@ -146,6 +149,7 @@ The PNG-Tuber automatically saves your preferences to `~/.kentroid_samurai_avata
 - Zoom level
 - Background choice
 - Position offsets (X/Y)
+- Background image offsets (X/Y)
 - Last audio device used
 
 **How it works:**
@@ -162,6 +166,8 @@ The PNG-Tuber automatically saves your preferences to `~/.kentroid_samurai_avata
   "background": 1,
   "viewport_x_offset": 0,
   "viewport_y_offset": -50,
+  "background_x_offset": 0,
+  "background_y_offset": 0,
   "audio_device_index": 3
 }
 ```
@@ -169,8 +175,9 @@ The PNG-Tuber automatically saves your preferences to `~/.kentroid_samurai_avata
 Where:
 - `viewport`: 0=800x800, 1=1200x800, 2=1920x1080
 - `zoom`: 0-9 (0=full body, 1-3=mid-body, 4-9=face zooms)
-- `background`: 1-9 (1=black, 2=rainbow, 3-8=metroid themes, 9=chaos)
+- `background`: 0-9 (0=zebes, 1=black, 2=rainbow, 3-8=metroid themes, 9=chaos)
 - `viewport_x_offset` / `viewport_y_offset`: Position adjustments in pixels
+- `background_x_offset` / `background_y_offset`: Background image position adjustments in pixels
 - `audio_device_index`: Microphone device index (null for default)
 
 ### Adjusting Settings

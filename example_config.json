@@ -4,6 +4,7 @@
   "background": 1,
   "viewport_x_offset": 0,
   "viewport_y_offset": -50,
+  "background_x_offset": 0,
+  "background_y_offset": 0,
   "audio_device_index": 3
 }
-
