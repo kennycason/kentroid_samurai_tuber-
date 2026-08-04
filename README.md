@@ -1,6 +1,6 @@
-# Samurai Samus Avatar
+# Samurai Avatar
 
-A VTuber-style avatar application featuring the Kentroid Samurai character with voice reactivity and multiple view modes.
+A VTuber-style avatar application featuring the Kentroid Samurai lineup with voice reactivity and multiple view modes.
 
 ## Screenshots
 
@@ -15,7 +15,8 @@ A VTuber-style avatar application featuring the Kentroid Samurai character with 
 
 ## Features
 
-- **Voice Reactivity**: Dynamic visor glow that changes color based on audio intensity
+- **Character Presets**: `C+1` KentroidSamurai, `C+2` RidleySamurai, `C+3` KraidSamurai
+- **Voice Reactivity**: Dynamic visor glow that changes color based on audio intensity for Samus
   - Idle: Deep blue
   - Low volume: Cyan
   - Medium: Green
@@ -98,6 +99,7 @@ You can cycle through available microphones in real-time using the **+** and **-
 ### Controls
 
 **Zoom Levels:**
+- **C + 1-3**: Switch between the default character presets
 - **Z + 1**: Full body zoom
 - **Z + 2-4**: Mid-body progressive zooms
 - **Z + 5-9**: Face progressive zooms
@@ -162,10 +164,23 @@ The PNG-Tuber automatically saves your preferences to `~/.kentroid_samurai_avata
 ```json
 {
   "viewport": 2,
-  "zoom": 1,
+  "zoom": 4,
   "background": 1,
-  "viewport_x_offset": 0,
-  "viewport_y_offset": -50,
+  "character": "samus",
+  "character_offsets": {
+    "samus": {
+      "viewport_x_offset": 0,
+      "viewport_y_offset": -50
+    },
+    "ridley": {
+      "viewport_x_offset": 0,
+      "viewport_y_offset": 0
+    },
+    "kraid": {
+      "viewport_x_offset": 0,
+      "viewport_y_offset": 0
+    }
+  },
   "background_x_offset": 0,
   "background_y_offset": 0,
   "audio_device_index": 3
@@ -176,7 +191,8 @@ Where:
 - `viewport`: 0=800x800, 1=1200x800, 2=1920x1080
 - `zoom`: 0-9 (0=full body, 1-3=mid-body, 4-9=face zooms)
 - `background`: 0-9 (0=zebes, 1=black, 2=rainbow, 3-8=metroid themes, 9=chaos)
-- `viewport_x_offset` / `viewport_y_offset`: Position adjustments in pixels
+- `character`: active character preset key
+- `character_offsets`: per-character position adjustments in pixels
 - `background_x_offset` / `background_y_offset`: Background image position adjustments in pixels
 - `audio_device_index`: Microphone device index (null for default)
 

@@ -1,12 +1,16 @@
 """
-Setup script for creating a macOS .app bundle of Samurai Samus Avatar
+Setup script for creating a macOS .app bundle of Samurai Avatar
 """
 
 from setuptools import setup
 
 APP = ['pngtuber.py']
 DATA_FILES = [
-    ('', ['KentroidSamuraiTopVisorShade.PNG']),
+    ('', [
+        'KentroidSamuraiTopVisorShade.PNG',
+        'KentroidRidleySamuraiNoBG.PNG',
+        'KentroidKraidSamuraiNoBG.PNG',
+    ]),
     ('', ['explosion.png']),
     ('bg', [
         'bg/samus_ship01.png',
@@ -32,8 +36,8 @@ OPTIONS = {
     'excludes': ['matplotlib', 'scipy'],  # Exclude unused heavy packages
     'site_packages': True,  # Include all site-packages to catch namespace packages
     'plist': {
-        'CFBundleName': 'Samurai Samus Avatar',
-        'CFBundleDisplayName': 'Samurai Samus Avatar',
+        'CFBundleName': 'Samurai Avatar',
+        'CFBundleDisplayName': 'Samurai Avatar',
         'CFBundleIdentifier': 'com.kentroid.samurai.pngtuber',
         'CFBundleVersion': '1.0.0',
         'CFBundleShortVersionString': '1.0.0',
@@ -49,4 +53,3 @@ setup(
     options={'py2app': OPTIONS},
     setup_requires=['py2app'],
 )
-

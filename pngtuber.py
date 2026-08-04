@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Samurai Samus Avatar
+Samurai Avatar
 A simple VTuber-style avatar application with voice reactivity
 """
 
@@ -13,9 +13,42 @@ import random
 import glob
 import argparse
 import json
-from PIL import Image
+from PIL import Image, ImageSequence
 from pathlib import Path
 from chaos_effect import ChaosEffect
+
+
+CHARACTER_PRESETS = [
+    {
+        'key': 'samus',
+        'name': 'KentroidSamurai',
+        'image_file': 'KentroidSamuraiTopVisorShade.PNG',
+        'mask_center': (1000, 500),
+        'glow_enabled': True,
+    },
+    {
+        'key': 'ridley',
+        'name': 'RidleySamurai',
+        'image_file': 'KentroidRidleySamuraiNoBG.PNG',
+        'mask_center': (1000, 500),
+        'glow_enabled': False,
+    },
+    {
+        'key': 'kraid',
+        'name': 'KraidSamurai',
+        'image_file': 'KentroidKraidSamuraiNoBG.PNG',
+        'mask_center': (1000, 500),
+        'glow_enabled': False,
+    },
+    {
+        'key': 'rainbow_pyramid',
+        'name': 'RainbowPyramid',
+        'image_file': 'KentroidRainbowPyramid.GIF',
+        'mask_center': (256, 256),
+        'glow_enabled': False,
+    },
+]
+
 
 class SamuraiPNGTuber:
     def __init__(self, audio_device_index=None):
@@ -40,17 +73,25 @@ class SamuraiPNGTuber:
             (1920, 1080)   # d+3: Full HD viewport (OBS-optimized with 100px lower position)
         ]
         self.current_viewport = config.get('viewport', 0)
-        self.viewport_x_offset = config.get('viewport_x_offset', 0)  # Manual X offset for fine-tuning position (arrow keys)
-        self.viewport_y_offset = config.get('viewport_y_offset', 0)  # Manual Y offset for fine-tuning position (arrow keys)
         self.background_x_offset = config.get('background_x_offset', 0)  # Manual X offset for background images (B+arrow keys)
         self.background_y_offset = config.get('background_y_offset', 0)  # Manual Y offset for background images (B+arrow keys)
         self.width, self.height = self.viewport_presets[self.current_viewport]
         self.screen = pygame.display.set_mode((self.width, self.height))
-        pygame.display.set_caption("Samurai Samus Avatar")
+        self.window = self.get_display_window()
+        self.window_drag_active = False
+        self.window_drag_region_height = 72
 
-        # Load samurai image
-        self.image_path = Path(__file__).parent / "KentroidSamuraiTopVisorShade.PNG"
-        self.load_image()
+        # Load character images
+        self.characters = self.load_characters()
+        self.character_order = [preset['key'] for preset in CHARACTER_PRESETS]
+        self.current_character = self.normalize_character_key(config.get('character'))
+        self.character_state = self.load_character_state(config)
+        self.scaled_image_cache_key = None
+        self.scaled_image_cache_surface = None
+        self.current_image_path = None
+        self.current_frame_durations = [250]
+        self.apply_current_character()
+        self.update_window_caption()
 
         # Load explosion sprite sheet
         self.load_explosion_sprites()
@@ -65,6 +106,8 @@ class SamuraiPNGTuber:
         self.current_background = config.get('background', 1)  # 1=black, 2=rainbow, 3=ship01, 4=ship02, 5=crateria01, 6=brinstar01, 7=hellway01, 8=tourian01, 9=chaos
         self.rainbow_hue = 0.0  # For rainbow background animation
         self.chaos_effect = None  # For chaos background
+        self.scaled_background_cache_key = None
+        self.scaled_background_cache_surface = None
 
         # Initialize chaos effect if background is chaos
         if self.current_background == 9:
@@ -84,8 +127,6 @@ class SamuraiPNGTuber:
 
         # Zoom settings
         # Multiple zoom levels from full body to extreme close-up
-        # Mask center at (1054, 514) in original 2048x2732 image
-        self.mask_center_original = (1000, 500) # (1054, 514)
         self.image_center_original = (self.original_width // 2, self.original_height // 2)
 
         # Visor glow offset adjustment (relative to mask center)
@@ -144,7 +185,6 @@ class SamuraiPNGTuber:
                 'focus': 'mask'
             }
         ]
-        self.current_zoom = config.get('zoom', 4)  # Default to Z+5 (face1, was Z+2)
 
         # Animation settings
         self.rock_angle = 0
@@ -213,10 +253,14 @@ class SamuraiPNGTuber:
         # Return defaults if config doesn't exist or fails to load
         return {
             'viewport': 0,
-            'zoom': 4,  # Z+5: face1 - good default zoom
             'background': 1,
-            'viewport_x_offset': 0,
-            'viewport_y_offset': 0,
+            'character': 'samus',
+            'character_state': {
+                'samus': {'viewport_x_offset': 0, 'viewport_y_offset': 0, 'zoom': 4, 'flip_horizontal': False},
+                'ridley': {'viewport_x_offset': 0, 'viewport_y_offset': 0, 'zoom': 4, 'flip_horizontal': False},
+                'kraid': {'viewport_x_offset': 0, 'viewport_y_offset': 0, 'zoom': 4, 'flip_horizontal': False},
+                'rainbow_pyramid': {'viewport_x_offset': 0, 'viewport_y_offset': 0, 'zoom': 4, 'flip_horizontal': False},
+            },
             'background_x_offset': 0,
             'background_y_offset': 0,
             'audio_device_index': None
@@ -227,10 +271,9 @@ class SamuraiPNGTuber:
         try:
             config = {
                 'viewport': self.current_viewport,
-                'zoom': self.current_zoom,
                 'background': self.current_background,
-                'viewport_x_offset': self.viewport_x_offset,
-                'viewport_y_offset': self.viewport_y_offset,
+                'character': self.current_character,
+                'character_state': self.character_state,
                 'background_x_offset': self.background_x_offset,
                 'background_y_offset': self.background_y_offset,
                 'audio_device_index': self.audio_device_index
@@ -240,20 +283,150 @@ class SamuraiPNGTuber:
         except Exception as e:
             print(f"Could not save config: {e}")
 
-    def load_image(self):
-        """Load and prepare the samurai image"""
-        pil_image = Image.open(self.image_path)
-        self.original_width, self.original_height = pil_image.size
+    def get_display_window(self):
+        """Return the SDL2 window handle when available."""
+        try:
+            from pygame._sdl2.video import Window
+            return Window.from_display_module()
+        except Exception:
+            return None
 
-        # Convert PIL image to pygame surface
-        mode = pil_image.mode
-        size = pil_image.size
-        data = pil_image.tobytes()
+    def normalize_character_key(self, character_key):
+        """Return a valid character key."""
+        if character_key in {preset['key'] for preset in CHARACTER_PRESETS}:
+            return character_key
+        return CHARACTER_PRESETS[0]['key']
 
-        self.original_image = pygame.image.fromstring(data, size, mode)
-        self.original_image = self.original_image.convert_alpha()
+    def load_character_state(self, config):
+        """Load per-character state with backward compatibility for legacy configs."""
+        state = {
+            preset['key']: {
+                'viewport_x_offset': 0,
+                'viewport_y_offset': 0,
+                'zoom': 4,
+                'flip_horizontal': False,
+            }
+            for preset in CHARACTER_PRESETS
+        }
 
-        print(f"Loaded image: {self.original_width}x{self.original_height}")
+        saved_state = config.get('character_state')
+        if isinstance(saved_state, dict):
+            for key, values in saved_state.items():
+                if key in state and isinstance(values, dict):
+                    state[key]['viewport_x_offset'] = int(values.get('viewport_x_offset', 0))
+                    state[key]['viewport_y_offset'] = int(values.get('viewport_y_offset', 0))
+                    state[key]['zoom'] = int(values.get('zoom', 4))
+                    state[key]['flip_horizontal'] = bool(values.get('flip_horizontal', False))
+            return state
+
+        saved_offsets = config.get('character_offsets')
+        if isinstance(saved_offsets, dict):
+            for key, values in saved_offsets.items():
+                if key in state and isinstance(values, dict):
+                    state[key]['viewport_x_offset'] = int(values.get('viewport_x_offset', 0))
+                    state[key]['viewport_y_offset'] = int(values.get('viewport_y_offset', 0))
+        else:
+            state['samus']['viewport_x_offset'] = int(config.get('viewport_x_offset', 0))
+            state['samus']['viewport_y_offset'] = int(config.get('viewport_y_offset', 0))
+
+        legacy_zoom = int(config.get('zoom', 4))
+        state['samus']['zoom'] = legacy_zoom
+
+        return state
+
+    def load_characters(self):
+        """Load all supported character images once at startup."""
+        base_dir = Path(__file__).parent
+        characters = {}
+
+        for preset in CHARACTER_PRESETS:
+            image_path = base_dir / preset['image_file']
+            pil_image = Image.open(image_path)
+            frames = []
+            frame_durations = []
+
+            if getattr(pil_image, 'is_animated', False):
+                for frame in ImageSequence.Iterator(pil_image):
+                    rgba_frame = frame.convert('RGBA')
+                    frames.append(
+                        pygame.image.fromstring(rgba_frame.tobytes(), rgba_frame.size, rgba_frame.mode).convert_alpha()
+                    )
+                    frame_durations.append(int(frame.info.get('duration', 250)) or 250)
+            else:
+                rgba_image = pil_image.convert('RGBA')
+                frames.append(
+                    pygame.image.fromstring(rgba_image.tobytes(), rgba_image.size, rgba_image.mode).convert_alpha()
+                )
+                frame_durations.append(250)
+
+            characters[preset['key']] = {
+                'key': preset['key'],
+                'name': preset['name'],
+                'image_path': image_path,
+                'mask_center': preset['mask_center'],
+                'glow_enabled': preset['glow_enabled'],
+                'width': pil_image.size[0],
+                'height': pil_image.size[1],
+                'frames': frames,
+                'frame_durations': frame_durations,
+            }
+            print(
+                f"Loaded character {preset['name']}: {pil_image.size[0]}x{pil_image.size[1]}"
+                f" ({len(frames)} frame{'s' if len(frames) != 1 else ''})"
+            )
+
+        return characters
+
+    def apply_current_character(self):
+        """Swap the active character model and reset character-specific caches."""
+        character = self.characters[self.current_character]
+        self.character = character
+        self.original_image = character['frames'][0]
+        self.original_width = character['width']
+        self.original_height = character['height']
+        self.mask_center_original = character['mask_center']
+        self.image_center_original = (self.original_width // 2, self.original_height // 2)
+        self.current_image_path = character['image_path']
+        self.current_frame_durations = character['frame_durations']
+        self.glow_intensity = 0.0
+        self.scaled_image_cache_key = None
+        self.scaled_image_cache_surface = None
+
+    def update_window_caption(self):
+        """Keep the native window title aligned with the active character."""
+        pygame.display.set_caption(f"Samurai Avatar - {self.character['name']}")
+
+    @property
+    def viewport_x_offset(self):
+        return self.character_state[self.current_character]['viewport_x_offset']
+
+    @viewport_x_offset.setter
+    def viewport_x_offset(self, value):
+        self.character_state[self.current_character]['viewport_x_offset'] = int(value)
+
+    @property
+    def viewport_y_offset(self):
+        return self.character_state[self.current_character]['viewport_y_offset']
+
+    @viewport_y_offset.setter
+    def viewport_y_offset(self, value):
+        self.character_state[self.current_character]['viewport_y_offset'] = int(value)
+
+    @property
+    def current_zoom(self):
+        return self.character_state[self.current_character]['zoom']
+
+    @current_zoom.setter
+    def current_zoom(self, value):
+        self.character_state[self.current_character]['zoom'] = int(value)
+
+    @property
+    def flip_horizontal(self):
+        return self.character_state[self.current_character]['flip_horizontal']
+
+    @flip_horizontal.setter
+    def flip_horizontal(self, value):
+        self.character_state[self.current_character]['flip_horizontal'] = bool(value)
 
     def load_explosion_sprites(self):
         """Load and split explosion sprite sheet into individual frames"""
@@ -438,10 +611,6 @@ class SamuraiPNGTuber:
                 intensity = min(self.max_glow, volume / 2000)
                 self.glow_intensity = intensity
                 self.rock_intensity = intensity  # Same intensity for rocking
-
-                # Log when glow is triggered (every 30 frames to avoid spam)
-                if self.frame_count % 30 == 0:
-                    print(f"🎤 Audio detected! Volume: {volume:.0f}, Glow: {self.glow_intensity:.2f}")
 
         except Exception as e:
             print(f"Audio callback error: {e}")
@@ -838,8 +1007,11 @@ class SamuraiPNGTuber:
         new_width = int(img_width * scale)
         new_height = int(img_height * scale)
 
-        # Scale the image
-        scaled_bg = pygame.transform.smoothscale(bg_image, (new_width, new_height))
+        cache_key = (self.current_background, self.width, self.height, new_width, new_height)
+        if self.scaled_background_cache_key != cache_key:
+            self.scaled_background_cache_surface = pygame.transform.smoothscale(bg_image, (new_width, new_height))
+            self.scaled_background_cache_key = cache_key
+        scaled_bg = self.scaled_background_cache_surface
 
         # Center the image, then apply manual background framing offsets.
         x = ((self.width - new_width) // 2) + self.background_x_offset
@@ -867,6 +1039,8 @@ class SamuraiPNGTuber:
         print("change bg")
         if 0 <= bg_number <= 9:
             self.current_background = bg_number
+            self.scaled_background_cache_key = None
+            self.scaled_background_cache_surface = None
             print("change bg for real")
             # Initialize chaos effect if switching to chaos background
             if bg_number == 9:
@@ -905,10 +1079,40 @@ class SamuraiPNGTuber:
         new_width = int(self.original_width * scale)
         new_height = int(self.original_height * scale)
 
-        return pygame.transform.smoothscale(self.original_image, (new_width, new_height))
+        frame_index = self.get_current_character_frame_index()
+        current_frame = self.character['frames'][frame_index]
+        cache_key = (self.current_character, frame_index, self.current_zoom, self.width, self.height, new_width, new_height)
+        if self.scaled_image_cache_key != cache_key:
+            self.scaled_image_cache_surface = pygame.transform.smoothscale(current_frame, (new_width, new_height))
+            self.scaled_image_cache_key = cache_key
+
+        return self.scaled_image_cache_surface
+
+    def get_current_character_frame_index(self):
+        """Return the active frame index for animated characters."""
+        frame_count = len(self.character['frames'])
+        if frame_count <= 1:
+            return 0
+
+        total_duration = sum(self.current_frame_durations)
+        if total_duration <= 0:
+            return 0
+
+        elapsed = pygame.time.get_ticks() % total_duration
+        running = 0
+        for index, duration in enumerate(self.current_frame_durations):
+            running += duration
+            if elapsed < running:
+                return index
+
+        return frame_count - 1
 
     def draw_visor_glow(self, surface, visor_pos, scale):
         """Draw the neon glowing sphere behind the visor - always visible, color changes with volume"""
+        if not self.character['glow_enabled']:
+            self.glow_intensity = max(0, self.glow_intensity - self.glow_decay)
+            return
+
         # Calculate total intensity (base + talking boost)
         total_intensity = self.glow_base_intensity + self.glow_intensity
         total_intensity = min(1.0, total_intensity)
@@ -1046,6 +1250,10 @@ class SamuraiPNGTuber:
             rotated_image = scaled_image
             rotated_rect = image_rect
 
+        if self.flip_horizontal:
+            rotated_image = pygame.transform.flip(rotated_image, True, False)
+            rotated_rect = rotated_image.get_rect(center=rotated_rect.center)
+
         # Calculate visor/mask position on screen
         # The mask is at a known position in the original image
         mask_offset_x = (self.mask_center_original[0] - self.image_center_original[0]) * scale
@@ -1100,7 +1308,7 @@ class SamuraiPNGTuber:
         viewport = f"{self.width}x{self.height}"
 
         pattern_name = self.bob_patterns[self.bob_pattern]['type']
-        total_glow = self.glow_base_intensity + self.glow_intensity
+        total_glow = (self.glow_base_intensity + self.glow_intensity) if self.character['glow_enabled'] else 0.0
 
         effect_str = f"Effect {self.current_effect}" if self.current_effect else "None"
         if self.current_effect == 1:
@@ -1130,17 +1338,19 @@ class SamuraiPNGTuber:
                 mic_name = f"Device #{self.audio_device_index}"
 
         texts = [
+            f"Character: {self.character['name']} (C+1/C+2/C+3/C+4)",
             f"Zoom: {zoom_name} (Z+1 to Z+0, 0=zoom 10)",
             f"Viewport: {viewport} (D+1/D+2/D+3)",
+            f"Flip: {'ON' if self.flip_horizontal else 'OFF'} (H)",
             f"Position: X={self.viewport_x_offset:+d} Y={self.viewport_y_offset:+d} (Arrow keys ±5px, R to reset)",
             f"Background Pos: X={self.background_x_offset:+d} Y={self.background_y_offset:+d} (B+Arrows ±5px, B+R to reset)",
             f"Background: {bg_str} (B+0 to B+9)",
             f"Effect: {effect_str} (E+1/E+2/E+3 to toggle)",
-            f"Glow: {'🔵 TALKING' if self.glow_intensity > 0.02 else '🔵 IDLE'} ({total_glow:.2f})",
+            f"Glow: {'🔵 TALKING' if self.character['glow_enabled'] and self.glow_intensity > 0.02 else ('🔵 IDLE' if self.character['glow_enabled'] else 'OFF')} ({total_glow:.2f})",
             f"Audio: Vol={self.last_volume:.0f}, Threshold={self.audio_threshold}",
             f"Mic: {mic_name} (+/- to cycle)",
             f"Bob: {self.rock_intensity:.2f} ({pattern_name})",
-            "Press T to toggle UI | ESC to quit"
+            "Drag: top strip or hold SPACE + drag | T toggles UI | ESC quits"
         ]
 
         y_offset = 10
@@ -1177,6 +1387,11 @@ class SamuraiPNGTuber:
             self.current_viewport = preset_index
             self.width, self.height = self.viewport_presets[preset_index]
             self.screen = pygame.display.set_mode((self.width, self.height))
+            self.window = self.get_display_window()
+            self.scaled_image_cache_key = None
+            self.scaled_image_cache_surface = None
+            self.scaled_background_cache_key = None
+            self.scaled_background_cache_surface = None
             print(f"Changed viewport to {self.width}x{self.height}")
             self.save_config()
 
@@ -1184,9 +1399,47 @@ class SamuraiPNGTuber:
         """Change zoom level"""
         if 0 <= zoom_index < len(self.zoom_levels):
             self.current_zoom = zoom_index
+            self.scaled_image_cache_key = None
+            self.scaled_image_cache_surface = None
             zoom_name = self.zoom_levels[zoom_index]['name']
             print(f"Changed zoom to {zoom_name}")
             self.save_config()
+
+    def change_character(self, character_index):
+        """Switch to one of the default character presets."""
+        if 0 <= character_index < len(self.character_order):
+            next_character = self.character_order[character_index]
+            if next_character == self.current_character:
+                return
+
+            self.current_character = next_character
+            self.apply_current_character()
+            self.update_window_caption()
+            print(f"Changed character to {self.character['name']}")
+            self.save_config()
+
+    def start_window_drag(self, event):
+        """Begin dragging the native app window when SDL2 window control is available."""
+        if event.button != 1 or self.window is None:
+            return
+        if pygame.K_SPACE in self.keys_pressed or event.pos[1] <= self.window_drag_region_height:
+            self.window_drag_active = True
+
+    def update_window_drag(self, event):
+        """Move the native app window along with mouse motion."""
+        if not self.window_drag_active or self.window is None:
+            return
+        try:
+            window_x, window_y = self.window.position
+            rel_x, rel_y = event.rel
+            if rel_x or rel_y:
+                self.window.position = (window_x + rel_x, window_y + rel_y)
+        except Exception:
+            self.window_drag_active = False
+
+    def stop_window_drag(self):
+        """Stop dragging the native app window."""
+        self.window_drag_active = False
 
     def nudge_position(self, dx, dy):
         """Move the avatar position, or the background image position while B is held."""
@@ -1230,6 +1483,10 @@ class SamuraiPNGTuber:
                     self.show_ui = not self.show_ui
                     print(f"UI text: {'ON' if self.show_ui else 'OFF'}")
 
+                elif event.key == pygame.K_h:
+                    self.flip_horizontal = not self.flip_horizontal
+                    print(f"Horizontal flip: {'ON' if self.flip_horizontal else 'OFF'}")
+
                 # + to cycle to next mic input
                 elif event.key in (pygame.K_EQUALS, pygame.K_PLUS, pygame.K_KP_PLUS):
                     self.cycle_audio_device(1)
@@ -1251,6 +1508,15 @@ class SamuraiPNGTuber:
                 # R to reset position offsets (hold B to reset background image offset)
                 elif event.key == pygame.K_r:
                     self.reset_position()
+
+                elif pygame.K_c in self.keys_pressed and event.key == pygame.K_1:
+                    self.change_character(0)
+                elif pygame.K_c in self.keys_pressed and event.key == pygame.K_2:
+                    self.change_character(1)
+                elif pygame.K_c in self.keys_pressed and event.key == pygame.K_3:
+                    self.change_character(2)
+                elif pygame.K_c in self.keys_pressed and event.key == pygame.K_4:
+                    self.change_character(3)
 
                 # Check for key combos
                 # Z+1 through Z+0 for zoom levels (Z+0 = zoom 10)
@@ -1321,10 +1587,24 @@ class SamuraiPNGTuber:
                 if event.key in self.keys_pressed:
                     self.keys_pressed.remove(event.key)
 
+            elif event.type == pygame.MOUSEBUTTONDOWN:
+                self.start_window_drag(event)
+
+            elif event.type == pygame.MOUSEBUTTONUP:
+                self.stop_window_drag()
+
+            elif event.type == pygame.MOUSEMOTION:
+                self.update_window_drag(event)
+
     def run(self):
         """Main application loop"""
-        print("\n=== Samurai Samus Avatar ===")
+        print("\n=== Samurai Avatar ===")
         print("Controls:")
+        print("  C+1: KentroidSamurai")
+        print("  C+2: RidleySamurai")
+        print("  C+3: KraidSamurai")
+        print("  C+4: RainbowPyramid")
+        print("  H: Flip avatar horizontally")
         print("  Z+1: Full body (widest)")
         print("  Z+2-4: Mid-body zooms (progressive)")
         print("  Z+5-9: Face zooms (progressive, closer)")
@@ -1350,9 +1630,10 @@ class SamuraiPNGTuber:
         print("  R: Reset position to center")
         print("  B+R: Reset background image position")
         print("  +/-: Cycle through microphone inputs")
+        print("  Drag window: top strip or hold SPACE while dragging")
         print("  T: Toggle UI text overlay")
         print("  ESC: Quit")
-        print("\nSpeak into your microphone to activate the visor glow and talking animation!")
+        print("\nSpeak into your microphone to activate talking animation. Visor glow is Samus-only for now.")
         print("Bobbing pattern changes every 3 seconds for variety!")
         print("=" * 40 + "\n")
 
